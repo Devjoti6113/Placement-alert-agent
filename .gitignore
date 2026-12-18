@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+.venv/
+venv/
+.vercel/
+.pytest_cache/
+*.pem
+token.json
+credentials.json

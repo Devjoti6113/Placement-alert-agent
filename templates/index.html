@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Placement Alert Agent</title>
+<style>
+:root { color-scheme: light dark; --bg: #f6f7f5; --ink: #18201b; --soft: #59655d; --line: #c9d0cb; --go: #0b6b43; --box: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121714; --ink: #e9eeea; --soft: #a3afa7; --line: #3a453e; --go: #2c9766; --box: #1a211d; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+p { margin: 0 0 20px; color: var(--soft); }
+label { display: block; font-weight: 600; margin: 16px 0 6px; }
+textarea, input[type=password] { width: 100%; padding: 12px; font: inherit; color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: 8px; }
+textarea { min-height: 150px; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+button { font: inherit; padding: 10px 16px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--box); color: inherit; cursor: pointer; }
+button.go { background: var(--go); border-color: var(--go); color: #fff; font-weight: 600; }
+button:disabled { opacity: .6; cursor: wait; }
+button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+#out { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 20px; }
+#out h2 { margin: 0 0 12px; font-size: 22px; }
+dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; margin: 0; }
+dt { color: var(--soft); }
+dd { margin: 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<h1>Placement Alert Agent</h1>
+<p>Paste a notice. The agent reads it and rings the owner's phone only if it matters.</p>
+<label for="text">Notice</label>
+<textarea id="text" maxlength="12000"></textarea>
+<div class="row">
+<button type="button" data-sample="form">Form notice</button>
+<button type="button" data-sample="test">Test in 1 hour</button>
+<button type="button" data-sample="noise">Unrelated message</button>
+</div>
+<label for="pass">Demo passcode</label>
+<input id="pass" type="password" autocomplete="off">
+<div class="row">
+<button class="go" id="call" type="button">Read it and ring if it matters</button>
+<button id="read" type="button">Read it only</button>
+</div>
+<section id="out" aria-live="polite" hidden></section>
+</main>
+<script>
+const samples = {
+  form: "Acme Analytics is hiring Software Engineers. Interested students must fill the Google Form by 8 PM today and attach their CV.",
+  test: "Northwind Labs: the online test starts in 1 hour on HackerRank. Report to Computer Lab 2 with your ID card.",
+  noise: "The canteen menu changes next week. Paneer will be served on Wednesday."
+};
+const $ = id => document.getElementById(id);
+document.querySelectorAll("[data-sample]").forEach(b => b.onclick = () => { $("text").value = samples[b.dataset.sample]; });
+function show(title, rows) {
+  const out = $("out");
+  out.replaceChildren();
+  const h = document.createElement("h2");
+  h.textContent = title;
+  const dl = document.createElement("dl");
+  for (const [k, v] of rows) {
+    if (!v) continue;
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = k;
+    dd.textContent = v;
+    dl.append(dt, dd);
+  }
+  out.append(h, dl);
+  out.hidden = false;
+}
+async function send(call) {
+  const buttons = [$("call"), $("read")];
+  buttons.forEach(b => b.disabled = true);
+  show("Reading the notice", []);
+  try {
+    const r = await fetch("/api/notice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: $("text").value, passcode: $("pass").value, call }) });
+    const d = await r.json();
+    if (!r.ok) { show(d.error || "Something went wrong", []); return; }
+    const title = d.called ? "Ringing the phone now" : d.ring ? "This one matters" : "No call needed";
+    show(title, [["Note", d.note], ["Why", d.reasons.join(", ")], ["Company", d.company], ["Do", d.action], ["When", d.when], ["Where", d.where], ["Summary", d.summary], ["Read by", d.reader]]);
+  } catch {
+    show("Could not reach the server. Try again.", []);
+  } finally {
+    buttons.forEach(b => b.disabled = false);
+  }
+}
+$("call").onclick = () => send(true);
+$("read").onclick = () => send(false);
+</script>
+</body>
+</html>
